@@ -1,0 +1,354 @@
+// Package sente is a Go (baduk) club that lives in one realm: open challenges,
+// correspondence games with every rule enforced on chain, an agreed scoring
+// phase, move clocks, an Elo ladder and capture puzzles that answer back.
+// Everything is played through gnoweb pages; see Render.
+package sente
+
+import (
+	"strconv"
+	"strings"
+	"time"
+
+	"gno.land/p/nt/avl/v0"
+
+	goban "gno.land/p/g1uz2yjct5mm4p2tjq2pckn48h59lr5m28anmfer/goban/v0"
+)
+
+type phase int
+
+const (
+	phaseOpen    phase = iota // waiting for an opponent
+	phasePlay                 // stones are being played
+	phaseScoring              // two passes: marking dead stones
+	phaseOver
+)
+
+func (p phase) String() string {
+	return [...]string{"open challenge", "in play", "scoring", "finished"}[p]
+}
+
+type game struct {
+	id           int
+	creator      address
+	creatorColor goban.Color
+	black, white address // set when the challenge is accepted
+	g            *goban.Game
+	moveHours    int
+	phase        phase
+	lastAction   int64 // unix seconds of the last move or scoring action
+	dead         map[int]bool
+	accepted     [3]bool // per colour, scoring phase
+	result       string  // SGF style: "B+3.5", "W+R", "B+T", "0", "Cancelled"
+	winner       goban.Color
+}
+
+type player struct {
+	addr                address
+	rating              int
+	wins, losses, draws int
+	solved              map[int]bool
+}
+
+var (
+	games   = avl.NewTree() // key(id) -> *game
+	players = avl.NewTree() // address -> *player
+	nextID  = 1
+)
+
+const (
+	maxKomi      = 21 // 10.5 points
+	maxMoveHours = 24 * 30
+	startRating  = 1500
+)
+
+// OpenChallenge offers a game; anyone may accept it, including you (a practice
+// game against yourself, unrated). color is "black" or "white" for your side.
+func OpenChallenge(cur realm, size int, komiHalves int, color string, moveHours int) int {
+	caller := cur.Previous().Address()
+	g, err := goban.NewGame(size, komiHalves)
+	if err != nil {
+		panic(err.Error())
+	}
+	if komiHalves < 0 || komiHalves > maxKomi {
+		panic("komi must be between 0 and 10.5 points (0 to 21 half points)")
+	}
+	if moveHours < 1 || moveHours > maxMoveHours {
+		panic("moveHours must be between 1 and 720")
+	}
+	c := goban.Black
+	switch strings.ToLower(strings.TrimSpace(color)) {
+	case "black":
+	case "white":
+		c = goban.White
+	default:
+		panic(`color must be "black" or "white"`)
+	}
+	gm := &game{id: nextID, creator: caller, creatorColor: c, g: g, moveHours: moveHours, lastAction: now(), dead: map[int]bool{}}
+	games.Set(key(gm.id), gm)
+	nextID++
+	return gm.id
+}
+
+// AcceptChallenge takes the open seat. Accepting your own challenge starts a
+// practice game in which you play both colours.
+func AcceptChallenge(cur realm, id int) {
+	caller := cur.Previous().Address()
+	gm := mustGame(id)
+	if gm.phase != phaseOpen {
+		panic("this challenge is no longer open")
+	}
+	if gm.creatorColor == goban.Black {
+		gm.black, gm.white = gm.creator, caller
+	} else {
+		gm.black, gm.white = caller, gm.creator
+	}
+	getPlayer(gm.black)
+	getPlayer(gm.white)
+	gm.phase = phasePlay
+	gm.lastAction = now()
+}
+
+// CancelChallenge withdraws your challenge before anyone accepts it.
+func CancelChallenge(cur realm, id int) {
+	gm := mustGame(id)
+	if gm.creator != cur.Previous().Address() {
+		panic("only the creator can cancel a challenge")
+	}
+	if gm.phase != phaseOpen {
+		panic("only an open challenge can be cancelled")
+	}
+	gm.phase, gm.result = phaseOver, "Cancelled"
+}
+
+// Play places a stone at vertex ("D4") or passes ("pass"). Two passes in a
+// row start the scoring phase.
+func Play(cur realm, id int, vertex string) {
+	gm := mustGame(id)
+	if gm.phase != phasePlay {
+		panic("the game is not in play (" + gm.phase.String() + ")")
+	}
+	gm.mustBeTurnOf(cur.Previous().Address())
+	gm.mustBeInTime()
+	x, y, pass, err := goban.ParseVertex(vertex, gm.g.Size())
+	if err != nil {
+		panic(err.Error())
+	}
+	if pass {
+		gm.g.Pass()
+		if gm.g.ConsecutivePasses() >= 2 {
+			gm.phase = phaseScoring
+			gm.dead = map[int]bool{}
+			gm.accepted = [3]bool{}
+		}
+	} else if _, err := gm.g.Play(x, y); err != nil {
+		panic(err.Error())
+	}
+	gm.lastAction = now()
+}
+
+// Resign ends the game; the opponent wins. In a practice game the side to move resigns.
+func Resign(cur realm, id int) {
+	gm := mustGame(id)
+	if gm.phase != phasePlay && gm.phase != phaseScoring {
+		panic("the game is not running")
+	}
+	loser := gm.colorOf(cur.Previous().Address())
+	if gm.practice() {
+		loser = gm.g.ToMove()
+	}
+	gm.finish(loser.Opponent(), colorLetter(loser.Opponent())+"+R")
+}
+
+// ClaimTimeout ends a game whose clock ran out: in play, the side to move
+// loses; in scoring, the current marks are counted as agreed.
+func ClaimTimeout(cur realm, id int) {
+	gm := mustGame(id)
+	caller := cur.Previous().Address()
+	gm.colorOf(caller) // must be a player
+	if gm.practice() {
+		panic("practice games have no clock")
+	}
+	if now() <= gm.deadline() {
+		panic("the clock has not run out yet")
+	}
+	switch gm.phase {
+	case phasePlay:
+		late := gm.g.ToMove()
+		if gm.colorOf(caller) == late {
+			panic("you cannot claim a timeout on your own move")
+		}
+		gm.finish(late.Opponent(), colorLetter(late.Opponent())+"+T")
+	case phaseScoring:
+		gm.finishByScore()
+	default:
+		panic("the game is not running")
+	}
+}
+
+// ToggleDead marks or unmarks the whole group at vertex as dead. Any change
+// clears both acceptances, so nobody is scored by surprise.
+func ToggleDead(cur realm, id int, vertex string) {
+	gm := mustGame(id)
+	if gm.phase != phaseScoring {
+		panic("dead stones are marked only in the scoring phase")
+	}
+	gm.colorOf(cur.Previous().Address())
+	x, y, pass, err := goban.ParseVertex(vertex, gm.g.Size())
+	if err != nil || pass {
+		panic("name a stone, such as D4")
+	}
+	stones := gm.g.Group(x, y)
+	if stones == nil {
+		panic("there is no stone at " + vertex)
+	}
+	n := gm.g.Size()
+	mark := !gm.dead[stones[0][1]*n+stones[0][0]]
+	for _, s := range stones {
+		if mark {
+			gm.dead[s[1]*n+s[0]] = true
+		} else {
+			delete(gm.dead, s[1]*n+s[0])
+		}
+	}
+	gm.accepted = [3]bool{}
+	gm.lastAction = now()
+}
+
+// AcceptScore agrees to the current dead-stone marks. When both players have
+// agreed, the game ends with the area score.
+func AcceptScore(cur realm, id int) {
+	gm := mustGame(id)
+	if gm.phase != phaseScoring {
+		panic("there is nothing to accept: the game is not in scoring")
+	}
+	c := gm.colorOf(cur.Previous().Address())
+	if gm.practice() {
+		gm.accepted[goban.Black], gm.accepted[goban.White] = true, true
+	} else {
+		gm.accepted[c] = true
+	}
+	if gm.accepted[goban.Black] && gm.accepted[goban.White] {
+		gm.finishByScore()
+	}
+}
+
+// ResumePlay leaves the scoring phase and continues the game.
+func ResumePlay(cur realm, id int) {
+	gm := mustGame(id)
+	if gm.phase != phaseScoring {
+		panic("the game is not in scoring")
+	}
+	gm.colorOf(cur.Previous().Address())
+	gm.phase = phasePlay
+	gm.dead = map[int]bool{}
+	gm.accepted = [3]bool{}
+	gm.lastAction = now()
+}
+
+// --- internals ---
+
+func now() int64 { return time.Now().Unix() }
+
+func key(id int) string {
+	s := strconv.Itoa(id)
+	return strings.Repeat("0", 10-len(s)) + s
+}
+
+func mustGame(id int) *game {
+	gm, ok := games.Get(key(id)).(*game)
+	if !ok {
+		panic("no game " + strconv.Itoa(id))
+	}
+	return gm
+}
+
+func getPlayer(a address) *player {
+	if p, ok := players.Get(a.String()).(*player); ok {
+		return p
+	}
+	p := &player{addr: a, rating: startRating, solved: map[int]bool{}}
+	players.Set(a.String(), p)
+	return p
+}
+
+func (gm *game) practice() bool { return gm.black == gm.white }
+
+// colorOf returns the caller's colour and panics for outsiders.
+func (gm *game) colorOf(a address) goban.Color {
+	switch a {
+	case gm.black:
+		return goban.Black
+	case gm.white:
+		return goban.White
+	}
+	panic("you are not a player in this game")
+}
+
+func (gm *game) mustBeTurnOf(a address) {
+	c := gm.colorOf(a)
+	if !gm.practice() && c != gm.g.ToMove() {
+		panic("it is not your turn")
+	}
+}
+
+func (gm *game) deadline() int64 { return gm.lastAction + int64(gm.moveHours)*3600 }
+
+func (gm *game) mustBeInTime() {
+	if !gm.practice() && now() > gm.deadline() {
+		panic("the clock ran out; the opponent may claim the game")
+	}
+}
+
+func (gm *game) deadList() [][2]int {
+	n := gm.g.Size()
+	out := [][2]int{}
+	for i := 0; i < n*n; i++ {
+		if gm.dead[i] {
+			out = append(out, [2]int{i % n, i / n})
+		}
+	}
+	return out
+}
+
+func (gm *game) finishByScore() {
+	s := gm.g.AreaScore(gm.deadList())
+	w := goban.Empty
+	if s.Black > s.White {
+		w = goban.Black
+	} else if s.White > s.Black {
+		w = goban.White
+	}
+	gm.finish(w, s.Result())
+}
+
+func (gm *game) finish(winner goban.Color, result string) {
+	gm.phase, gm.winner, gm.result = phaseOver, winner, result
+	if gm.practice() {
+		return
+	}
+	b, w := getPlayer(gm.black), getPlayer(gm.white)
+	score := 500 // per mille for black: draw
+	switch winner {
+	case goban.Black:
+		score = 1000
+		b.wins++
+		w.losses++
+	case goban.White:
+		score = 0
+		w.wins++
+		b.losses++
+	default:
+		b.draws++
+		w.draws++
+	}
+	d := eloDelta(b.rating, w.rating, score)
+	b.rating += d
+	w.rating -= d
+}
+
+func colorLetter(c goban.Color) string {
+	if c == goban.White {
+		return "W"
+	}
+	return "B"
+}

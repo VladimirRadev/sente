@@ -77,9 +77,9 @@ func NewGame(size int, komiHalves int) (*Game, error) {
 	return &Game{size: size, komi: komiHalves, cells: make([]Color, size*size), toMove: Black, ko: -1}, nil
 }
 
-func (g *Game) Size() int        { return g.size }
-func (g *Game) KomiHalves() int  { return g.komi }
-func (g *Game) ToMove() Color    { return g.toMove }
+func (g *Game) Size() int       { return g.size }
+func (g *Game) KomiHalves() int { return g.komi }
+func (g *Game) ToMove() Color   { return g.toMove }
 func (g *Game) Captures(c Color) int {
 	if c != Black && c != White {
 		return 0

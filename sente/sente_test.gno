@@ -1,0 +1,204 @@
+package sente
+
+import (
+	"strings"
+	"testing"
+
+	"gno.land/p/nt/testutils/v0"
+	"gno.land/p/nt/uassert/v0"
+
+	goban "gno.land/p/g1uz2yjct5mm4p2tjq2pckn48h59lr5m28anmfer/goban/v0"
+)
+
+var (
+	alice = testutils.TestAddress("alice")
+	bob   = testutils.TestAddress("bob")
+	carol = testutils.TestAddress("carol")
+)
+
+// newGame: alice opens a 9x9 challenge as black, bob accepts.
+func newGame(cur realm, hours int) int {
+	testing.SetRealm(testing.NewUserRealm(alice))
+	id := OpenChallenge(cross(cur), 9, 13, "black", hours)
+	testing.SetRealm(testing.NewUserRealm(bob))
+	AcceptChallenge(cross(cur), id)
+	return id
+}
+
+// moves plays alternately alice (black) and bob (white).
+func moves(cur realm, id int, vs ...string) {
+	for _, v := range vs {
+		if mustGame(id).g.ToMove() == goban.Black {
+			testing.SetRealm(testing.NewUserRealm(alice))
+		} else {
+			testing.SetRealm(testing.NewUserRealm(bob))
+		}
+		Play(cross(cur), id, v)
+	}
+}
+
+func TestOpenChallengeValidation(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(alice))
+	uassert.AbortsWithMessage(t, cur, "goban: board size must be 9, 13 or 19", func() { OpenChallenge(cross(cur), 10, 13, "black", 24) })
+	uassert.AbortsWithMessage(t, cur, "komi must be between 0 and 10.5 points (0 to 21 half points)", func() { OpenChallenge(cross(cur), 9, 30, "black", 24) })
+	uassert.AbortsWithMessage(t, cur, `color must be "black" or "white"`, func() { OpenChallenge(cross(cur), 9, 13, "red", 24) })
+	uassert.AbortsWithMessage(t, cur, "moveHours must be between 1 and 720", func() { OpenChallenge(cross(cur), 9, 13, "white", 0) })
+}
+
+func TestChallengeLifecycle(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(alice))
+	id := OpenChallenge(cross(cur), 19, 13, "white", 24)
+	testing.SetRealm(testing.NewUserRealm(carol))
+	uassert.AbortsWithMessage(t, cur, "only the creator can cancel a challenge", func() { CancelChallenge(cross(cur), id) })
+	testing.SetRealm(testing.NewUserRealm(bob))
+	AcceptChallenge(cross(cur), id)
+	gm := mustGame(id)
+	uassert.Equal(t, bob.String(), gm.black.String())
+	uassert.Equal(t, alice.String(), gm.white.String())
+	uassert.AbortsWithMessage(t, cur, "this challenge is no longer open", func() { AcceptChallenge(cross(cur), id) })
+
+	testing.SetRealm(testing.NewUserRealm(carol))
+	uassert.AbortsWithMessage(t, cur, "you are not a player in this game", func() { Play(cross(cur), id, "D4") })
+	testing.SetRealm(testing.NewUserRealm(alice))
+	uassert.AbortsWithMessage(t, cur, "it is not your turn", func() { Play(cross(cur), id, "D4") })
+	testing.SetRealm(testing.NewUserRealm(bob))
+	Play(cross(cur), id, "Q16")
+	testing.SetRealm(testing.NewUserRealm(alice))
+	uassert.AbortsWithMessage(t, cur, "goban: point is occupied", func() { Play(cross(cur), id, "q16") })
+	uassert.AbortsWithMessage(t, cur, "goban: vertex must look like D4 or pass", func() { Play(cross(cur), id, "I5") })
+
+	testing.SetRealm(testing.NewUserRealm(alice))
+	id2 := OpenChallenge(cross(cur), 9, 13, "black", 24)
+	CancelChallenge(cross(cur), id2)
+	uassert.Equal(t, "Cancelled", mustGame(id2).result)
+	testing.SetRealm(testing.NewUserRealm(bob))
+	uassert.AbortsWithMessage(t, cur, "this challenge is no longer open", func() { AcceptChallenge(cross(cur), id2) })
+}
+
+func TestCaptureKoAndSuicideThroughTheRealm(cur realm, t *testing.T) {
+	id := newGame(cur, 24)
+	// Black builds three sides of a ko, White the other three; Black's E5 is captured by D5.
+	moves(cur, id, "D6", "E6", "C5", "F5", "D4", "E4", "E5", "D5")
+	gm := mustGame(id)
+	uassert.Equal(t, 1, gm.g.Captures(goban.White))
+	testing.SetRealm(testing.NewUserRealm(alice))
+	uassert.AbortsWithMessage(t, cur, "goban: ko, play elsewhere first", func() { Play(cross(cur), id, "E5") })
+	moves(cur, id, "H8", "H2", "E5") // after a ko threat exchange, Black retakes
+	uassert.Equal(t, 1, gm.g.Captures(goban.Black))
+
+	id2 := newGame(cur, 24)
+	moves(cur, id2, "E5", "B9", "E4", "A8")
+	testing.SetRealm(testing.NewUserRealm(alice))
+	uassert.AbortsWithMessage(t, cur, "goban: suicide is not allowed", func() { Play(cross(cur), id2, "A9") })
+}
+
+// wallGame: black owns columns A-D, white E-J, and a dead white stone sits at B5.
+func wallGame(cur realm) int {
+	id := newGame(cur, 24)
+	for r := 1; r <= 9; r++ {
+		n := string(rune('0' + r))
+		moves(cur, id, "D"+n, "E"+n)
+	}
+	moves(cur, id, "pass", "B5", "pass", "pass")
+	return id
+}
+
+func TestPassPassScoringAndDeadStoneAgreement(cur realm, t *testing.T) {
+	ra, rb := getPlayer(alice).rating, getPlayer(bob).rating
+	id := wallGame(cur)
+	gm := mustGame(id)
+	uassert.Equal(t, int(phaseScoring), int(gm.phase))
+	testing.SetRealm(testing.NewUserRealm(alice))
+	uassert.AbortsWithMessage(t, cur, "the game is not in play (scoring)", func() { Play(cross(cur), id, "A1") })
+	uassert.Equal(t, "W+43.5", gm.g.AreaScore(gm.deadList()).Result()) // B5 not yet marked: A-C is neutral
+
+	ToggleDead(cross(cur), id, "B5")
+	testing.SetRealm(testing.NewUserRealm(bob))
+	AcceptScore(cross(cur), id)
+	uassert.True(t, gm.accepted[goban.White])
+	testing.SetRealm(testing.NewUserRealm(alice))
+	ToggleDead(cross(cur), id, "B5") // unmark: clears bob's acceptance
+	uassert.False(t, gm.accepted[goban.White])
+	uassert.Equal(t, 0, len(gm.deadList()))
+	ToggleDead(cross(cur), id, "b5")
+	uassert.AbortsWithMessage(t, cur, "there is no stone at A1", func() { ToggleDead(cross(cur), id, "A1") })
+	AcceptScore(cross(cur), id)
+	uassert.Equal(t, int(phaseScoring), int(gm.phase)) // one acceptance is not enough
+	testing.SetRealm(testing.NewUserRealm(bob))
+	AcceptScore(cross(cur), id)
+
+	uassert.Equal(t, int(phaseOver), int(gm.phase))
+	uassert.Equal(t, "W+15.5", gm.result)
+	uassert.Equal(t, int(goban.White), int(gm.winner))
+	uassert.Equal(t, ra+rb, getPlayer(alice).rating+getPlayer(bob).rating)
+	uassert.True(t, getPlayer(bob).rating > rb)
+	uassert.True(t, strings.Contains(Render("game/"+itoa(id)), "white wins by 15.5 points (W+15.5)"))
+}
+
+func TestResumePlayAfterPasses(cur realm, t *testing.T) {
+	id := newGame(cur, 24)
+	moves(cur, id, "E5", "pass", "pass")
+	gm := mustGame(id)
+	uassert.Equal(t, int(phaseScoring), int(gm.phase))
+	testing.SetRealm(testing.NewUserRealm(bob))
+	ResumePlay(cross(cur), id)
+	uassert.Equal(t, int(phasePlay), int(gm.phase))
+	moves(cur, id, "C3") // white to move: E5 (B), pass (W), pass (B) -> White
+	uassert.Equal(t, 0, gm.g.ConsecutivePasses())
+}
+
+func TestResignationAndRatings(cur realm, t *testing.T) {
+	id := newGame(cur, 24)
+	moves(cur, id, "E5")
+	ra := getPlayer(alice).rating
+	testing.SetRealm(testing.NewUserRealm(bob))
+	Resign(cross(cur), id)
+	gm := mustGame(id)
+	uassert.Equal(t, "B+R", gm.result)
+	uassert.True(t, getPlayer(alice).rating > ra)
+	uassert.AbortsWithMessage(t, cur, "the game is not running", func() { Resign(cross(cur), id) })
+}
+
+func TestMoveClockAndTimeoutClaim(cur realm, t *testing.T) {
+	id := newGame(cur, 1)
+	moves(cur, id, "E5") // white (bob) to move within one hour
+	testing.SetRealm(testing.NewUserRealm(alice))
+	uassert.AbortsWithMessage(t, cur, "the clock has not run out yet", func() { ClaimTimeout(cross(cur), id) })
+	testing.SkipHeights(721) // 721 blocks x 5 s = 3605 s
+	testing.SetRealm(testing.NewUserRealm(bob))
+	uassert.AbortsWithMessage(t, cur, "the clock ran out; the opponent may claim the game", func() { Play(cross(cur), id, "C3") })
+	uassert.AbortsWithMessage(t, cur, "you cannot claim a timeout on your own move", func() { ClaimTimeout(cross(cur), id) })
+	testing.SetRealm(testing.NewUserRealm(alice))
+	ClaimTimeout(cross(cur), id)
+	uassert.Equal(t, "B+T", mustGame(id).result)
+}
+
+func TestPracticeGame(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(carol))
+	id := OpenChallenge(cross(cur), 9, 13, "black", 24)
+	AcceptChallenge(cross(cur), id)
+	r := getPlayer(carol).rating
+	Play(cross(cur), id, "E5") // black
+	Play(cross(cur), id, "C3") // white, same player
+	uassert.AbortsWithMessage(t, cur, "practice games have no clock", func() { ClaimTimeout(cross(cur), id) })
+	Play(cross(cur), id, "pass")
+	Play(cross(cur), id, "pass")
+	AcceptScore(cross(cur), id) // one acceptance counts for both sides
+	gm := mustGame(id)
+	uassert.Equal(t, int(phaseOver), int(gm.phase))
+	uassert.Equal(t, r, getPlayer(carol).rating)
+}
+
+func TestElo(t *testing.T) {
+	uassert.Equal(t, 500, expected(0))
+	uassert.Equal(t, 760, expected(200))
+	uassert.Equal(t, 240, expected(-200))
+	uassert.Equal(t, 991, expected(5000))
+	uassert.Equal(t, 16, eloDelta(1500, 1500, 1000))
+	uassert.Equal(t, -16, eloDelta(1500, 1500, 0))
+	uassert.Equal(t, 0, eloDelta(1500, 1500, 500))
+	uassert.Equal(t, 8, eloDelta(1700, 1500, 1000)) // 32 * (1 - 0.760) = 7.68
+	uassert.Equal(t, -24, eloDelta(1700, 1500, 0))  // 32 * (0 - 0.760) = -24.3
+}
+
+func itoa(i int) string { return strings.TrimLeft(key(i), "0") }
