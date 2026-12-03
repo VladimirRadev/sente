@@ -19,7 +19,7 @@ type phase int
 const (
 	phaseOpen    phase = iota // waiting for an opponent
 	phasePlay                 // stones are being played
-	phaseScoring              // two passes: marking dead stones
+	phaseScoring              // two passes: marking dead stones within one fixed window
 	phaseOver
 )
 
@@ -35,9 +35,10 @@ type game struct {
 	g            *goban.Game
 	moveHours    int
 	phase        phase
-	lastAction   int64 // unix seconds of the last move or scoring action
+	lastAction   int64 // unix seconds of the last move; in scoring, of the second pass
 	dead         map[int]bool
-	accepted     [3]bool // per colour, scoring phase
+	accepted     [3]bool         // per colour: accepted the current marks
+	agreed       [3]map[int]bool // per colour: the marks that player last accepted
 	result       string  // SGF style: "B+3.5", "W+R", "B+T", "0", "Cancelled"
 	winner       goban.Color
 }
@@ -139,6 +140,7 @@ func Play(cur realm, id int, vertex string) {
 			gm.phase = phaseScoring
 			gm.dead = map[int]bool{}
 			gm.accepted = [3]bool{}
+			gm.agreed = [3]map[int]bool{}
 		}
 	} else if _, err := gm.g.Play(x, y); err != nil {
 		panic(err.Error())
@@ -160,7 +162,8 @@ func Resign(cur realm, id int) {
 }
 
 // ClaimTimeout ends a game whose clock ran out: in play, the side to move
-// loses; in scoring, the current marks are counted as agreed.
+// loses; in scoring, either player may finalise, and only the dead marks both
+// players accepted count (none accepted: the board counts as it stands).
 func ClaimTimeout(cur realm, id int) {
 	gm := mustGame(id)
 	caller := cur.Previous().Address()
@@ -179,6 +182,7 @@ func ClaimTimeout(cur realm, id int) {
 		}
 		gm.finish(late.Opponent(), colorLetter(late.Opponent())+"+T")
 	case phaseScoring:
+		gm.dead = gm.agreedMarks()
 		gm.finishByScore()
 	default:
 		panic("the game is not running")
@@ -186,13 +190,15 @@ func ClaimTimeout(cur realm, id int) {
 }
 
 // ToggleDead marks or unmarks the whole group at vertex as dead. Any change
-// clears both acceptances, so nobody is scored by surprise.
+// clears both acceptances, so nobody is scored by surprise. Marking does not
+// extend the scoring window.
 func ToggleDead(cur realm, id int, vertex string) {
 	gm := mustGame(id)
 	if gm.phase != phaseScoring {
 		panic("dead stones are marked only in the scoring phase")
 	}
 	gm.colorOf(cur.Previous().Address())
+	gm.mustScoreInTime()
 	x, y, pass, err := goban.ParseVertex(vertex, gm.g.Size())
 	if err != nil || pass {
 		panic("name a stone, such as D4")
@@ -211,7 +217,6 @@ func ToggleDead(cur realm, id int, vertex string) {
 		}
 	}
 	gm.accepted = [3]bool{}
-	gm.lastAction = now()
 }
 
 // AcceptScore agrees to the current dead-stone marks. When both players have
@@ -222,23 +227,34 @@ func AcceptScore(cur realm, id int) {
 		panic("there is nothing to accept: the game is not in scoring")
 	}
 	c := gm.colorOf(cur.Previous().Address())
+	gm.mustScoreInTime()
 	if gm.practice() {
 		gm.accepted[goban.Black], gm.accepted[goban.White] = true, true
 	} else {
 		gm.accepted[c] = true
 	}
+	marks := map[int]bool{}
+	for p := range gm.dead {
+		marks[p] = true
+	}
+	gm.agreed[c] = marks
 	if gm.accepted[goban.Black] && gm.accepted[goban.White] {
 		gm.finishByScore()
 	}
 }
 
-// ResumePlay leaves the scoring phase and continues the game.
+// ResumePlay leaves the scoring phase and continues the game. Only the player
+// to move may resume, inside the scoring window.
 func ResumePlay(cur realm, id int) {
 	gm := mustGame(id)
 	if gm.phase != phaseScoring {
 		panic("the game is not in scoring")
 	}
-	gm.colorOf(cur.Previous().Address())
+	c := gm.colorOf(cur.Previous().Address())
+	gm.mustScoreInTime()
+	if !gm.practice() && c != gm.g.ToMove() {
+		panic("only the player to move may resume play")
+	}
 	gm.phase = phasePlay
 	gm.dead = map[int]bool{}
 	gm.accepted = [3]bool{}
@@ -299,11 +315,39 @@ func (gm *game) mustBeInTime() {
 	}
 }
 
+// scoringClosed: the fixed window that opened at the second pass has passed.
+func (gm *game) scoringClosed() bool {
+	return gm.phase == phaseScoring && !gm.practice() && now() > gm.deadline()
+}
+
+func (gm *game) mustScoreInTime() {
+	if gm.scoringClosed() {
+		panic("the scoring window has closed; either player may finalise the score")
+	}
+}
+
+// agreedMarks are the dead marks both players accepted.
+func (gm *game) agreedMarks() map[int]bool {
+	out := map[int]bool{}
+	for p := range gm.agreed[goban.Black] {
+		if gm.agreed[goban.White][p] {
+			out[p] = true
+		}
+	}
+	return out
+}
+
+// deadList lists the dead stones the score counts now: the current marks, or
+// once the scoring window has closed, only the marks both players accepted.
 func (gm *game) deadList() [][2]int {
+	marks := gm.dead
+	if gm.scoringClosed() {
+		marks = gm.agreedMarks()
+	}
 	n := gm.g.Size()
 	out := [][2]int{}
 	for i := 0; i < n*n; i++ {
-		if gm.dead[i] {
+		if marks[i] {
 			out = append(out, [2]int{i % n, i / n})
 		}
 	}

@@ -202,3 +202,51 @@ func TestElo(t *testing.T) {
 }
 
 func itoa(i int) string { return strings.TrimLeft(key(i), "0") }
+
+// The scoring window starts at the second pass and is fixed: marking does not
+// extend it, and after it nothing but finalising is possible.
+func TestScoringWindowIsFixed(cur realm, t *testing.T) {
+	id := newGame(cur, 1)
+	moves(cur, id, "E5", "C3", "pass", "pass") // black to move
+	gm := mustGame(id)
+	end := gm.deadline()
+	testing.SkipHeights(360) // 30 minutes
+	testing.SetRealm(testing.NewUserRealm(bob))
+	ToggleDead(cross(cur), id, "E5")
+	uassert.Equal(t, end, gm.deadline())
+	uassert.AbortsWithMessage(t, cur, "only the player to move may resume play", func() { ResumePlay(cross(cur), id) })
+	testing.SkipHeights(400) // past the window
+	closed := "the scoring window has closed; either player may finalise the score"
+	uassert.AbortsWithMessage(t, cur, closed, func() { ToggleDead(cross(cur), id, "C3") })
+	testing.SetRealm(testing.NewUserRealm(alice))
+	uassert.AbortsWithMessage(t, cur, closed, func() { ResumePlay(cross(cur), id) })
+	uassert.AbortsWithMessage(t, cur, closed, func() { AcceptScore(cross(cur), id) })
+	mustContain(t, Render("game/"+itoa(id)), "closed", "## Scoring window closed", "$help&func=ClaimTimeout&id="+itoa(id))
+	ClaimTimeout(cross(cur), id) // the side that would lose may finalise too
+	uassert.Equal(t, int(phaseOver), int(gm.phase))
+}
+
+// At expiry only the marks both players accepted count.
+func TestScoringExpiryCountsOnlyMarksBothAccepted(cur realm, t *testing.T) {
+	id := wallGame(cur)
+	gm := mustGame(id)
+	testing.SetRealm(testing.NewUserRealm(alice))
+	ToggleDead(cross(cur), id, "B5") // the dead white stone
+	AcceptScore(cross(cur), id)
+	testing.SetRealm(testing.NewUserRealm(bob))
+	ToggleDead(cross(cur), id, "D5") // the whole black wall, which is alive
+	AcceptScore(cross(cur), id)
+	testing.SkipHeights(24*720 + 1)
+	ClaimTimeout(cross(cur), id)
+	uassert.Equal(t, "W+15.5", gm.result) // only B5 counts as dead
+
+	// Nobody accepted anything: the board counts as it stands.
+	id2 := wallGame(cur)
+	testing.SetRealm(testing.NewUserRealm(alice))
+	ToggleDead(cross(cur), id2, "B5")
+	testing.SkipHeights(24*720 + 1)
+	testing.SetRealm(testing.NewUserRealm(bob))
+	ClaimTimeout(cross(cur), id2)
+	uassert.Equal(t, "W+43.5", mustGame(id2).result)
+	uassert.Equal(t, 0, len(mustGame(id2).deadList()))
+}

@@ -147,7 +147,11 @@ func renderGame(id int) string {
 		opts.Dead = gm.deadList()
 		opts.Owner = owners(sc.Owner)
 		if gm.phase == phaseScoring {
-			s.WriteString("**Score with the current marks:** Black " + halves(sc.Black) + ", White " + halves(sc.White) +
+			label := "Score with the current marks"
+			if gm.scoringClosed() {
+				label = "Score with the marks both players accepted"
+			}
+			s.WriteString("**" + label + ":** Black " + halves(sc.Black) + ", White " + halves(sc.White) +
 				" (komi included), " + sc.Result() + ". Accepted by: " + acceptedBy(gm) + "\n\n")
 		}
 	}
@@ -168,7 +172,11 @@ func renderGame(id int) string {
 			s.WriteString("Or click a point (" + g.ToMove().String() + " to play):\n\n" + clickGrid(gm) + "\n")
 		}
 	case phaseScoring:
-		s.WriteString("## Scoring\n\nBoth players passed. Mark dead groups (one stone marks its whole group, again unmarks), then both accept. Any new mark clears the acceptances.\n\n")
+		if gm.scoringClosed() {
+			s.WriteString("## Scoring window closed\n\nOnly the dead marks both players accepted count; if there are none, the board counts as it stands. Either player may [finalise the score](" + txlink.Call("ClaimTimeout", "id", ids) + ").\n\n")
+			break
+		}
+		s.WriteString("## Scoring\n\nBoth players passed. Mark dead groups (one stone marks its whole group, again unmarks), then both accept. Any new mark clears the acceptances. The scoring window does not move: when it closes, only the marks both players accepted count.\n\n")
 		s.WriteString("<gno-form exec=\"ToggleDead\">\n<gno-input name=\"id\" type=\"number\" value=\"" + ids + "\" description=\"Game id\" />\n<gno-input name=\"vertex\" placeholder=\"a stone of the dead group, e.g. C3\" description=\"Dead group\" />\n</gno-form>\n\n")
 		s.WriteString("[Accept the score](" + txlink.Call("AcceptScore", "id", ids) + ") · [Resume play](" + txlink.Call("ResumePlay", "id", ids) + ") · [Resign](" + txlink.Call("Resign", "id", ids) + ")\n\n")
 	case phaseOver:
@@ -205,7 +213,10 @@ func status(gm *game) string {
 		if gm.practice() {
 			return "scoring (practice)"
 		}
-		return "scoring, deadline " + utc(gm.deadline())
+		if gm.scoringClosed() {
+			return "scoring window closed, either player may finalise"
+		}
+		return "scoring, window closes " + utc(gm.deadline())
 	}
 	return resultText(gm)
 }
@@ -405,9 +416,9 @@ func renderAbout() string {
 		"- **Captures:** a group with no liberties is removed. Captured stones are shown on the game page.\n" +
 		"- **Suicide** is not allowed: a move that leaves its own group without liberties and captures nothing is refused.\n" +
 		"- **Ko:** simple ko. You may not retake a single stone at once; play elsewhere first. (Positional superko would mean storing every past position on chain.)\n" +
-		"- **End of the game:** two passes in a row start scoring. Players mark dead groups and both accept; any new mark clears the acceptances; either player may resume play.\n" +
+		"- **End of the game:** two passes in a row start scoring. Players mark dead groups and both accept; any new mark clears the acceptances; the player to move may resume play instead.\n" +
 		"- **Scoring:** area scoring. Stones on the board plus empty points surrounded by one colour, with komi for White.\n" +
-		"- **Clock:** every move must come within the game's hours per move, measured in block time. After that the opponent may claim the game; in scoring, the current marks count as agreed.\n" +
+		"- **Clock:** every move must come within the game's hours per move, measured in block time. After that the opponent may claim the game. Scoring gets one window of the same length from the second pass; marking does not extend it. When it closes, only the dead marks both players accepted count (none: the board as it stands), and either player may finalise.\n" +
 		"- **Ladder:** Elo with K = 32, integer arithmetic. Practice games (you against yourself) are unrated and have no clock.\n\n" +
 		"The rules engine is a separate package anyone can import: `gno.land/p/g1uz2yjct5mm4p2tjq2pckn48h59lr5m28anmfer/goban/v0`; the board drawing is `.../gobansvg/v0`.\n"
 }
