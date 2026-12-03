@@ -5,8 +5,16 @@ open challenges, play correspondence games in which the realm enforces every rul
 Elo ladder. Capture puzzles let one person play alone: the realm answers each move in the same transaction. There is
 no separate web app. Every page, including the SVG board, is drawn by the realm and shown by gnoweb.
 
-Live on the gno.land Onyx testnet (chain id `onyx-1`):
-<https://onyx.testnets.gno.land/r/g1uz2yjct5mm4p2tjq2pckn48h59lr5m28anmfer/sente/v1>
+**Live on the gno.land Onyx testnet** (chain id `onyx-1`):
+
+- Club home: <https://onyx.testnets.gno.land/r/g1uz2yjct5mm4p2tjq2pckn48h59lr5m28anmfer/sente/v1>
+- A finished game, scored on chain: [game 1](https://onyx.testnets.gno.land/r/g1uz2yjct5mm4p2tjq2pckn48h59lr5m28anmfer/sente/v1:game/1)
+  and its [SGF record](https://onyx.testnets.gno.land/r/g1uz2yjct5mm4p2tjq2pckn48h59lr5m28anmfer/sente/v1:game/1/sgf)
+- [Puzzles](https://onyx.testnets.gno.land/r/g1uz2yjct5mm4p2tjq2pckn48h59lr5m28anmfer/sente/v1:puzzles) ·
+  [Ladder](https://onyx.testnets.gno.land/r/g1uz2yjct5mm4p2tjq2pckn48h59lr5m28anmfer/sente/v1:ladder) ·
+  [Rules](https://onyx.testnets.gno.land/r/g1uz2yjct5mm4p2tjq2pckn48h59lr5m28anmfer/sente/v1:about)
+- Packages: [goban/v0](https://onyx.testnets.gno.land/p/g1uz2yjct5mm4p2tjq2pckn48h59lr5m28anmfer/goban/v0) ·
+  [gobansvg/v0](https://onyx.testnets.gno.land/p/g1uz2yjct5mm4p2tjq2pckn48h59lr5m28anmfer/gobansvg/v0)
 
 ## Realm and package paths
 
