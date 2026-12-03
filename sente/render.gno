@@ -105,8 +105,7 @@ func renderHome() string {
 	if live == 0 {
 		s.WriteString("No games in progress.\n")
 	}
-	s.WriteString("<gno-columns-sep>\n## Ladder\n\n" + ladderTable(5) + "\n[Full ladder](" + link("ladder") + ")\n")
-	s.WriteString("</gno-columns>\n")
+	s.WriteString("</gno-columns>\n\n## Ladder\n\n" + ladderTable(5) + "\n[Full ladder](" + link("ladder") + ")\n")
 	return s.String()
 }
 
@@ -139,9 +138,8 @@ func renderGame(id int) string {
 	} else {
 		black, white = playerLink(gm.black), playerLink(gm.white)
 	}
-	s.WriteString("| Black | White | Board | Komi | Clock | Status |\n|---|---|---|---|---|---|\n")
-	s.WriteString("| " + black + " | " + white + " | " + strconv.Itoa(n) + "x" + strconv.Itoa(n) + " | " + halves(g.KomiHalves()) +
-		" | " + strconv.Itoa(gm.moveHours) + " h per move | " + status(gm) + " |\n\n")
+	s.WriteString("**Black** " + black + " · **White** " + white + " · " + strconv.Itoa(n) + "x" + strconv.Itoa(n) + " · komi " +
+		halves(g.KomiHalves()) + " · " + strconv.Itoa(gm.moveHours) + " h per move\n\n**Status:** " + status(gm) + "\n\n")
 
 	opts := gobansvg.Options{Pixels: 420, Last: lastMove(g)}
 	if gm.phase == phaseScoring || (gm.phase == phaseOver && isScore(gm.result)) {
@@ -160,7 +158,7 @@ func renderGame(id int) string {
 	case phaseOpen:
 		s.WriteString("[Accept this challenge](" + txlink.Call("AcceptChallenge", "id", ids) + ") · [Cancel it (creator only)](" + txlink.Call("CancelChallenge", "id", ids) + ")\n\n")
 	case phasePlay:
-		s.WriteString("## Your move\n\n<gno-form exec=\"Play\">\n<gno-input name=\"id\" type=\"number\" value=\"" + ids + "\" />\n<gno-input name=\"vertex\" placeholder=\"D4 or pass\" />\n</gno-form>\n\n")
+		s.WriteString("## Your move\n\n<gno-form exec=\"Play\">\n<gno-input name=\"id\" type=\"number\" value=\"" + ids + "\" description=\"Game id\" />\n<gno-input name=\"vertex\" placeholder=\"D4 or pass\" description=\"Your move\" />\n</gno-form>\n\n")
 		s.WriteString("[Pass](" + txlink.Call("Play", "id", ids, "vertex", "pass") + ") · [Resign](" + txlink.Call("Resign", "id", ids) + ")")
 		if !gm.practice() && now() > gm.deadline() {
 			s.WriteString(" · [Claim timeout](" + txlink.Call("ClaimTimeout", "id", ids) + ")")
@@ -171,7 +169,7 @@ func renderGame(id int) string {
 		}
 	case phaseScoring:
 		s.WriteString("## Scoring\n\nBoth players passed. Mark dead groups (one stone marks its whole group, again unmarks), then both accept. Any new mark clears the acceptances.\n\n")
-		s.WriteString("<gno-form exec=\"ToggleDead\">\n<gno-input name=\"id\" type=\"number\" value=\"" + ids + "\" />\n<gno-input name=\"vertex\" placeholder=\"a stone of the dead group, e.g. C3\" />\n</gno-form>\n\n")
+		s.WriteString("<gno-form exec=\"ToggleDead\">\n<gno-input name=\"id\" type=\"number\" value=\"" + ids + "\" description=\"Game id\" />\n<gno-input name=\"vertex\" placeholder=\"a stone of the dead group, e.g. C3\" description=\"Dead group\" />\n</gno-form>\n\n")
 		s.WriteString("[Accept the score](" + txlink.Call("AcceptScore", "id", ids) + ") · [Resume play](" + txlink.Call("ResumePlay", "id", ids) + ") · [Resign](" + txlink.Call("Resign", "id", ids) + ")\n\n")
 	case phaseOver:
 		s.WriteString("## Result: " + resultText(gm) + "\n\n")
@@ -397,8 +395,8 @@ func renderPuzzle(id int, who string) string {
 	var s strings.Builder
 	s.WriteString("# Puzzle " + ids + ": " + pz.title + "\n\n" + nav() + "**" + pz.goal + "** Marked stones are the targets.\n\n" + note + "\n\n")
 	s.WriteString(img(view{g}, gobansvg.Options{Pixels: 360, Last: lastMove(g), Highlight: pz.target}) + "\n\n")
-	s.WriteString("<gno-form exec=\"SolvePuzzle\">\n<gno-input name=\"puzzleID\" type=\"number\" value=\"" + ids + "\" />\n<gno-input name=\"vertex\" placeholder=\"your move, e.g. E4 (or restart)\" />\n</gno-form>\n\n")
-	s.WriteString("After each move, open your own board: " + link("puzzle/"+ids+"/<your address>") + ". Solved by " + strconv.Itoa(pz.solvers) + " players so far.\n")
+	s.WriteString("<gno-form exec=\"SolvePuzzle\">\n<gno-input name=\"puzzleID\" type=\"number\" value=\"" + ids + "\" description=\"Puzzle id\" />\n<gno-input name=\"vertex\" placeholder=\"your move, e.g. E4 (or restart)\" description=\"Your move\" />\n</gno-form>\n\n")
+	s.WriteString("Each answer from the realm links your own board: `" + link("puzzle/"+ids+"/") + "` followed by your address. Solved by " + strconv.Itoa(pz.solvers) + " players so far.\n")
 	return s.String()
 }
 

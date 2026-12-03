@@ -31,8 +31,8 @@ func SVG(b Board, o Options) string {
 	if o.Pixels <= 0 {
 		o.Pixels = 360
 	}
-	cell := o.Pixels / (n + 1)
-	m := cell // margin, room for the coordinate labels
+	cell := o.Pixels * 5 / (5*n + 7) // margin of 1.2 cells: labels sit outside the edge stones
+	m := cell * 6 / 5
 	end := m + (n-1)*cell
 	pos := func(i int) string { return strconv.Itoa(m + i*cell) }
 	px := strconv.Itoa(o.Pixels)
@@ -50,11 +50,13 @@ func SVG(b Board, o Options) string {
 	for _, h := range stars(n) {
 		s.WriteString(`<circle class="star" cx="` + pos(h[0]) + `" cy="` + pos(h[1]) + `" r="` + strconv.Itoa(cell/9+1) + `" fill="#3b2a12"/>`)
 	}
-	fs := strconv.Itoa(cell * 2 / 5)
-	s.WriteString(`<g font-family="sans-serif" font-size="` + fs + `" fill="#3b2a12" text-anchor="middle">`)
+	f := cell * 2 / 5
+	bottom := strconv.Itoa((end+r+o.Pixels)/2 + f/3) // centred in the band below the edge stones
+	left := strconv.Itoa((m - r) / 2)
+	s.WriteString(`<g font-family="sans-serif" font-size="` + strconv.Itoa(f) + `" fill="#3b2a12" text-anchor="middle">`)
 	for i := 0; i < n; i++ {
-		s.WriteString(`<text x="` + pos(i) + `" y="` + strconv.Itoa(o.Pixels-m/3) + `">` + string(columns[i]) + `</text>`)
-		s.WriteString(`<text x="` + strconv.Itoa(m/2) + `" y="` + strconv.Itoa(m+i*cell+cell/7) + `">` + strconv.Itoa(n-i) + `</text>`)
+		s.WriteString(`<text x="` + pos(i) + `" y="` + bottom + `">` + string(columns[i]) + `</text>`)
+		s.WriteString(`<text x="` + left + `" y="` + strconv.Itoa(m+i*cell+f/3) + `">` + strconv.Itoa(n-i) + `</text>`)
 	}
 	s.WriteString(`</g>`)
 
