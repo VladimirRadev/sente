@@ -61,6 +61,10 @@ func TestAddPuzzleIsCuratedAndValidated(cur realm, t *testing.T) {
 	uassert.AbortsWithMessage(t, cur, "line must capture exactly at its last move: E3", func() { AddPuzzle(cross(cur), "x|y|D5 F5 E6|E5|E5|E3") })
 	uassert.AbortsWithMessage(t, cur, "every target must be a white stone", func() { AddPuzzle(cross(cur), "x|y|D5 F5 E6|E5|D5|E4") })
 	uassert.AbortsWithMessage(t, cur, "puzzle spec needs 6 fields: title|goal|black|white|targets|lines", func() { AddPuzzle(cross(cur), "x|y") })
+	// White's reply is found by Black's moves alone, so two lines with the same
+	// Black moves must give the same reply (here B1 and B2 after A1).
+	uassert.AbortsWithMessage(t, cur, "lines with the same Black moves need the same White reply: A1 B1 J9 C1 E4 / A1 B2 H9 B1 E4",
+		func() { AddPuzzle(cross(cur), "x|y|D5 F5 E6|E5|E5|A1 B1 J9 C1 E4;A1 B2 H9 B1 E4") })
 	id := AddPuzzle(cross(cur), "Corner|Capture the corner stone.|B9|A9|A9|A8")
 	uassert.Equal(t, 6, id)
 }

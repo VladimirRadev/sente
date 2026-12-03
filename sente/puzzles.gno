@@ -155,6 +155,17 @@ func addPuzzle(spec string) int {
 			}
 		}
 	}
+	// reply matches Black's moves only, so lines that agree on Black's moves
+	// must agree on White's replies, or a reply could land on an occupied point.
+	for i, a := range pz.lines {
+		for _, b := range pz.lines[i+1:] {
+			for k := 1; k < len(a) && k < len(b) && a[k-1] == b[k-1]; k += 2 {
+				if a[k] != b[k] {
+					panic("lines with the same Black moves need the same White reply: " + strings.Join(a, " ") + " / " + strings.Join(b, " "))
+				}
+			}
+		}
+	}
 	puzzles.Set(key(pz.id), pz)
 	return pz.id
 }
