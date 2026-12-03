@@ -55,6 +55,8 @@ var (
 	ErrSetup    = errors.New("goban: setup stones only before the first move")
 )
 
+const passByte = 255
+
 // Game is a board plus the state the rules need. The zero value is not usable;
 // call NewGame.
 type Game struct {
@@ -65,7 +67,7 @@ type Game struct {
 	ko     int // point the side to move may not play (simple ko), -1 if none
 	passes int
 	caps   [3]int // stones captured BY each colour
-	moves  []Move
+	record []byte // 2 bytes per move (x, y; 255, 255 for a pass): one stored object, not one per move
 	setup  []Move // handicap or puzzle stones placed before play
 }
 
@@ -90,8 +92,19 @@ func (g *Game) ConsecutivePasses() int { return g.passes }
 
 // Moves returns a copy of the game record.
 func (g *Game) Moves() []Move {
-	out := make([]Move, len(g.moves))
-	copy(out, g.moves)
+	out := make([]Move, len(g.record)/2)
+	for i := range out {
+		c := Black // play alternates strictly from Black; Setup never changes the turn
+		if i%2 == 1 {
+			c = White
+		}
+		x, y := g.record[2*i], g.record[2*i+1]
+		if x == passByte {
+			out[i] = Move{Pass: true, Color: c}
+		} else {
+			out[i] = Move{X: int(x), Y: int(y), Color: c}
+		}
+	}
 	return out
 }
 
@@ -106,7 +119,7 @@ func (g *Game) At(x, y int) Color {
 // Setup places a stone without move rules (puzzle or handicap positions).
 // Only allowed before the first move; it never captures.
 func (g *Game) Setup(x, y int, c Color) error {
-	if len(g.moves) > 0 {
+	if len(g.record) > 0 {
 		return ErrSetup
 	}
 	if !g.on(x, y) {
@@ -163,7 +176,7 @@ func (g *Game) Play(x, y int) (captured int, err error) {
 		g.ko = lastCaptured // the opponent may not retake at once
 	}
 	g.caps[c] += captured
-	g.moves = append(g.moves, Move{X: x, Y: y, Color: c})
+	g.record = append(g.record, byte(x), byte(y))
 	g.passes = 0
 	g.toMove = c.Opponent()
 	return captured, nil
@@ -171,7 +184,7 @@ func (g *Game) Play(x, y int) (captured int, err error) {
 
 // Pass hands the turn to the opponent.
 func (g *Game) Pass() error {
-	g.moves = append(g.moves, Move{Pass: true, Color: g.toMove})
+	g.record = append(g.record, passByte, passByte)
 	g.passes++
 	g.ko = -1
 	g.toMove = g.toMove.Opponent()

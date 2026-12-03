@@ -60,7 +60,7 @@ func (g *Game) SGF(blackName, whiteName, result string) string {
 			b.WriteString("[" + sgfPoint(m.X, m.Y) + "]")
 		}
 	}
-	for _, m := range g.moves {
+	for _, m := range g.Moves() {
 		tag := ";B["
 		if m.Color == White {
 			tag = ";W["
