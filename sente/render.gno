@@ -248,6 +248,8 @@ func resultText(gm *game) string {
 		return "draw"
 	case strings.HasSuffix(gm.result, "+R"):
 		return gm.winner.String() + " wins by resignation"
+	case strings.HasSuffix(gm.result, "+T") && !gm.rated(): // practice games have no clock
+		return gm.winner.String() + " wins on time (unrated: the game ended before both sides moved)"
 	case strings.HasSuffix(gm.result, "+T"):
 		return gm.winner.String() + " wins on time"
 	}
@@ -371,7 +373,7 @@ func ladderTable(limit int) string {
 }
 
 func renderLadder() string {
-	return "# Ladder\n\n" + nav() + "Elo ratings from rated games (practice games do not count). Everyone starts at 1500.\n\n" + ladderTable(0)
+	return "# Ladder\n\n" + nav() + "Elo ratings from rated games (practice games and games lost on time before both sides moved do not count). Everyone starts at 1500.\n\n" + ladderTable(0)
 }
 
 func renderPlayer(a string) string {
@@ -439,7 +441,7 @@ func renderAbout() string {
 		"- **Length:** a game stops at 1,000 moves (passes included): it goes to scoring, and play cannot resume.\n" +
 		"- **Scoring:** area scoring. Stones on the board plus empty points surrounded by one colour, with komi for White.\n" +
 		"- **Clock:** every move must come within the game's hours per move, measured in block time. After that the opponent may claim the game. Scoring gets one window of the same length from the second pass; marking does not extend it. When it closes, only the dead marks both players accepted count (none: the board as it stands), and either player may finalise.\n" +
-		"- **Ladder:** Elo with K = 32, integer arithmetic. Practice games (you against yourself) are unrated and have no clock.\n\n" +
+		"- **Ladder:** Elo with K = 32, integer arithmetic. Practice games (you against yourself) are unrated and have no clock. A game lost on time before both sides moved is unrated too.\n\n" +
 		"The rules engine is a separate package anyone can import: `gno.land/p/g1uz2yjct5mm4p2tjq2pckn48h59lr5m28anmfer/goban/v0`; the board drawing is `.../gobansvg/v0`.\n"
 }
 

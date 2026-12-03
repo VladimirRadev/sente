@@ -348,6 +348,11 @@ func getPlayer(a address) *player {
 
 func (gm *game) practice() bool { return gm.black == gm.white }
 
+// rated: practice games and games lost on time before both sides moved do not count.
+func (gm *game) rated() bool {
+	return !gm.practice() && !(strings.HasSuffix(gm.result, "+T") && gm.moves < 2)
+}
+
 // colorOf returns the caller's colour and panics for outsiders.
 func (gm *game) colorOf(a address) goban.Color {
 	switch a {
@@ -426,7 +431,7 @@ func (gm *game) finishByScore() {
 
 func (gm *game) finish(winner goban.Color, result string) {
 	gm.phase, gm.winner, gm.result = phaseOver, winner, result
-	if gm.practice() {
+	if !gm.rated() {
 		return
 	}
 	b, w := getPlayer(gm.black), getPlayer(gm.white)

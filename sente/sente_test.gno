@@ -350,3 +350,36 @@ func TestCuratorNoticeRetireAndLadderGetters(cur realm, t *testing.T) {
 	_, _, _, _, _, ok = PlayerStats(testutils.TestAddress("nobody"))
 	uassert.False(t, ok)
 }
+
+// A timeout before both sides have moved is unrated: accepting a challenge and
+// walking away costs nobody rating or a loss.
+func TestEarlyTimeoutIsUnrated(cur realm, t *testing.T) {
+	stats := func() [6]int {
+		a, b := getPlayer(alice), getPlayer(bob)
+		return [6]int{a.rating, a.wins, a.losses, b.rating, b.wins, b.losses}
+	}
+	id := newGame(cur, 1) // black never moves
+	start := stats()
+	testing.SkipHeights(721)
+	testing.SetRealm(testing.NewUserRealm(bob))
+	ClaimTimeout(cross(cur), id)
+	uassert.Equal(t, "W+T", mustGame(id).result)
+	uassert.True(t, start == stats())
+	mustContain(t, Render("game/"+itoa(id)), "game", "white wins on time (unrated: the game ended before both sides moved)")
+
+	id = newGame(cur, 1)
+	moves(cur, id, "E5") // white never moves
+	testing.SkipHeights(721)
+	testing.SetRealm(testing.NewUserRealm(alice))
+	ClaimTimeout(cross(cur), id)
+	uassert.Equal(t, "B+T", mustGame(id).result)
+	uassert.True(t, start == stats())
+
+	id = newGame(cur, 1)
+	moves(cur, id, "E5", "C3") // both moved: rated
+	testing.SkipHeights(721)
+	testing.SetRealm(testing.NewUserRealm(bob))
+	ClaimTimeout(cross(cur), id)
+	uassert.True(t, getPlayer(bob).rating > start[3])
+	uassert.Equal(t, start[4]+1, getPlayer(bob).wins)
+}
