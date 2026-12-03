@@ -34,6 +34,7 @@ type game struct {
 	black, white address // set when the challenge is accepted
 	g            *goban.Game
 	moveHours    int
+	moves        int // moves and passes played, capped at maxMoves
 	phase        phase
 	lastAction   int64 // unix seconds of the last move; in scoring, of the second pass
 	dead         map[int]bool
@@ -60,6 +61,7 @@ var (
 const (
 	maxKomi      = 21 // 10.5 points
 	maxMoveHours = 24 * 30
+	maxMoves     = 1000 // a capped game goes to scoring for good: bounds storage and page size
 	startRating  = 1500
 )
 
@@ -123,7 +125,7 @@ func CancelChallenge(cur realm, id int) {
 }
 
 // Play places a stone at vertex ("D4") or passes ("pass"). Two passes in a
-// row start the scoring phase.
+// row, or the 1,000th move, start the scoring phase.
 func Play(cur realm, id int, vertex string) {
 	gm := mustGame(id)
 	if gm.phase != phasePlay {
@@ -137,15 +139,16 @@ func Play(cur realm, id int, vertex string) {
 	}
 	if pass {
 		gm.g.Pass()
-		if gm.g.ConsecutivePasses() >= 2 {
-			gm.phase = phaseScoring
-			gm.rev++
-			gm.dead = map[int]bool{}
-			gm.accepted = [3]bool{}
-			gm.agreed = [3]map[int]bool{}
-		}
 	} else if _, err := gm.g.Play(x, y); err != nil {
 		panic(err.Error())
+	}
+	gm.moves++
+	if gm.g.ConsecutivePasses() >= 2 || gm.moves >= maxMoves {
+		gm.phase = phaseScoring
+		gm.rev++
+		gm.dead = map[int]bool{}
+		gm.accepted = [3]bool{}
+		gm.agreed = [3]map[int]bool{}
 	}
 	gm.lastAction = now()
 }
@@ -261,6 +264,9 @@ func ResumePlay(cur realm, id int) {
 	gm.mustScoreInTime()
 	if !gm.practice() && c != gm.g.ToMove() {
 		panic("only the player to move may resume play")
+	}
+	if gm.moves >= maxMoves {
+		panic("the game reached the " + strconv.Itoa(maxMoves) + "-move cap; mark dead stones and accept the score")
 	}
 	gm.phase = phasePlay
 	gm.g.ResetPasses()

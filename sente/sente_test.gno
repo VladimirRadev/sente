@@ -283,3 +283,27 @@ func TestOnePassAfterResumeDoesNotEndPlay(cur realm, t *testing.T) {
 	uassert.Equal(t, int(phaseScoring), int(gm.phase))
 	uassert.True(t, gm.rev > rev) // an acceptance signed in the earlier phase cannot carry over
 }
+
+// A game stops at 1,000 moves (passes count): it goes to scoring and play
+// cannot resume, so no loop can grow a game record without bound.
+func TestMoveCap(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(carol))
+	id := OpenChallenge(cross(cur), 9, 13, "black", 24)
+	AcceptChallenge(cross(cur), id)
+	gm := mustGame(id)
+	for gm.moves < maxMoves { // pass, pass, resume: the cheapest stalling loop
+		Play(cross(cur), id, "pass")
+		if gm.phase == phaseScoring && gm.moves < maxMoves {
+			ResumePlay(cross(cur), id)
+		}
+	}
+	uassert.Equal(t, maxMoves, len(gm.g.Moves()))
+	uassert.Equal(t, int(phaseScoring), int(gm.phase))
+	uassert.AbortsWithMessage(t, cur, "the game reached the 1000-move cap; mark dead stones and accept the score", func() { ResumePlay(cross(cur), id) })
+	mustContain(t, Render(""), "home", "move 1000 (scoring)")
+	if strings.Contains(Render("game/"+itoa(id)), "func=ResumePlay") {
+		t.Fatal("a capped game must not offer Resume play")
+	}
+	AcceptScore(cross(cur), id, gm.rev)
+	uassert.Equal(t, int(phaseOver), int(gm.phase))
+}
