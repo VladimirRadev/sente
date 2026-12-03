@@ -257,8 +257,9 @@ func AcceptScore(cur realm, id int, rev int) {
 	}
 }
 
-// ResumePlay leaves the scoring phase and continues the game. Only the player
-// to move may resume, inside the scoring window.
+// ResumePlay leaves the scoring phase and continues the game. Either player
+// may resume inside the scoring window; the resumer's opponent then moves
+// first, so a player can capture dead stones the other side refuses to accept.
 func ResumePlay(cur realm, id int) {
 	gm := mustGame(id)
 	if gm.phase != phaseScoring {
@@ -266,13 +267,15 @@ func ResumePlay(cur realm, id int) {
 	}
 	c := gm.colorOf(cur.Previous().Address())
 	gm.mustScoreInTime()
-	if !gm.practice() && c != gm.g.ToMove() {
-		panic("only the player to move may resume play")
-	}
-	if gm.moves >= maxMoves {
+	handover := !gm.practice() && c == gm.g.ToMove() // the resumer must give the turn away
+	if gm.moves >= maxMoves || (handover && gm.moves+1 >= maxMoves) {
 		panic("the game reached the " + strconv.Itoa(maxMoves) + "-move cap; mark dead stones and accept the score")
 	}
 	gm.phase = phasePlay
+	if handover { // recorded as the resumer's pass: goban colours moves by their place in the record
+		gm.g.Pass()
+		gm.moves++
+	}
 	gm.g.ResetPasses()
 	gm.dead = map[int]bool{}
 	gm.accepted = [3]bool{}

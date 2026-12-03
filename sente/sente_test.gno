@@ -143,7 +143,7 @@ func TestResumePlayAfterPasses(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(bob))
 	ResumePlay(cross(cur), id)
 	uassert.Equal(t, int(phasePlay), int(gm.phase))
-	moves(cur, id, "C3") // white to move: E5 (B), pass (W), pass (B) -> White
+	moves(cur, id, "C3") // white resumed on his turn, so black moves first
 	uassert.Equal(t, 0, gm.g.ConsecutivePasses())
 }
 
@@ -214,7 +214,6 @@ func TestScoringWindowIsFixed(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(bob))
 	ToggleDead(cross(cur), id, "E5")
 	uassert.Equal(t, end, gm.deadline())
-	uassert.AbortsWithMessage(t, cur, "only the player to move may resume play", func() { ResumePlay(cross(cur), id) })
 	testing.SkipHeights(400) // past the window
 	closed := "the scoring window has closed; either player may finalise the score"
 	uassert.AbortsWithMessage(t, cur, closed, func() { ToggleDead(cross(cur), id, "C3") })
@@ -276,7 +275,7 @@ func TestOnePassAfterResumeDoesNotEndPlay(cur realm, t *testing.T) {
 	rev := gm.rev
 	testing.SetRealm(testing.NewUserRealm(bob))
 	ResumePlay(cross(cur), id)
-	moves(cur, id, "pass") // one pass by white
+	moves(cur, id, "pass") // one pass by black, who moves first after white's resume
 	uassert.Equal(t, int(phasePlay), int(gm.phase))
 	uassert.Equal(t, 1, gm.g.ConsecutivePasses())
 	moves(cur, id, "pass")
@@ -382,4 +381,62 @@ func TestEarlyTimeoutIsUnrated(cur realm, t *testing.T) {
 	ClaimTimeout(cross(cur), id)
 	uassert.True(t, getPlayer(bob).rating > start[3])
 	uassert.Equal(t, start[4]+1, getPlayer(bob).wins)
+}
+
+// The player to move cannot freeze a lost position by never accepting: the
+// opponent resumes, captures the dead stone and wins on the board.
+func TestResumeLetsTheOpponentCaptureRefusedDeadStones(cur realm, t *testing.T) {
+	id := newGame(cur, 24)
+	for r := 1; r <= 9; r++ { // black owns columns A-E, white F-J
+		n := string(rune('0' + r))
+		moves(cur, id, "E"+n, "F"+n)
+	}
+	moves(cur, id, "pass", "B5", "A1", "pass", "pass") // scoring; white, with a dead stone at B5, is to move
+	gm := mustGame(id)
+	uassert.Equal(t, int(goban.White), int(gm.g.ToMove()))
+	uassert.Equal(t, "W+33.5", gm.g.AreaScore(gm.deadList()).Result()) // what white gets by never accepting
+	testing.SetRealm(testing.NewUserRealm(alice))
+	ToggleDead(cross(cur), id, "B5")
+	AcceptScore(cross(cur), id, gm.rev) // white never accepts
+	ResumePlay(cross(cur), id)          // black is not to move, yet may resume
+	uassert.Equal(t, int(phasePlay), int(gm.phase))
+	uassert.Equal(t, int(goban.White), int(gm.g.ToMove())) // the resumer's opponent moves first
+	moves(cur, id, "pass", "A5", "pass", "C5", "pass", "B4", "pass", "B6", "pass", "pass")
+	uassert.Equal(t, 1, gm.g.Captures(goban.Black))
+	uassert.Equal(t, int(phaseScoring), int(gm.phase))
+	testing.SkipHeights(24*720 + 1) // white still never accepts
+	ClaimTimeout(cross(cur), id)
+	uassert.Equal(t, "B+2.5", gm.result)
+	uassert.Equal(t, int(goban.Black), int(gm.winner))
+}
+
+// After a resume the resumer's opponent moves first, with a fresh clock. A
+// resume on your own turn is recorded as your pass, so the record alternates.
+func TestResumerOpponentMovesFirst(cur realm, t *testing.T) {
+	id := newGame(cur, 1)
+	moves(cur, id, "E5", "C3", "pass", "pass") // black to move
+	gm := mustGame(id)
+	testing.SkipHeights(360)
+	testing.SetRealm(testing.NewUserRealm(alice))
+	ResumePlay(cross(cur), id) // black resumes on his own turn
+	uassert.Equal(t, int(goban.White), int(gm.g.ToMove()))
+	uassert.Equal(t, 5, gm.moves)
+	uassert.True(t, gm.g.Moves()[4].Pass && gm.g.Moves()[4].Color == goban.Black)
+	uassert.Equal(t, 0, gm.g.ConsecutivePasses())
+	uassert.Equal(t, now()+3600, gm.deadline()) // white's clock starts at the resume
+	uassert.AbortsWithMessage(t, cur, "it is not your turn", func() { Play(cross(cur), id, "D4") })
+
+	moves(cur, id, "pass", "pass") // scoring again, white to move
+	testing.SetRealm(testing.NewUserRealm(alice))
+	ResumePlay(cross(cur), id) // black resumes on white's turn: nothing is added
+	uassert.Equal(t, int(goban.White), int(gm.g.ToMove()))
+	uassert.Equal(t, 7, gm.moves)
+
+	moves(cur, id, "pass", "pass") // scoring, white to move
+	gm.moves = maxMoves - 1        // stand-in: a hand-over pass would be move 1,001
+	testing.SetRealm(testing.NewUserRealm(bob))
+	uassert.AbortsWithMessage(t, cur, "the game reached the 1000-move cap; mark dead stones and accept the score", func() { ResumePlay(cross(cur), id) })
+	testing.SetRealm(testing.NewUserRealm(alice))
+	ResumePlay(cross(cur), id) // no hand-over needed: white plays move 1,000
+	uassert.Equal(t, maxMoves-1, gm.moves)
 }

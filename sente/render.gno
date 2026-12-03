@@ -442,7 +442,7 @@ func renderAbout() string {
 		"- **Captures:** a group with no liberties is removed. Captured stones are shown on the game page.\n" +
 		"- **Suicide** is not allowed: a move that leaves its own group without liberties and captures nothing is refused.\n" +
 		"- **Ko:** simple ko. You may not retake a single stone at once; play elsewhere first. (Positional superko would mean storing every past position on chain.)\n" +
-		"- **End of the game:** two passes in a row start scoring. Players mark dead groups and both accept; any new mark clears the acceptances; the player to move may resume play instead.\n" +
+		"- **End of the game:** two passes in a row start scoring. Players mark dead groups and both accept; any new mark clears the acceptances. Either player may resume play instead, inside the scoring window; the other player then moves first.\n" +
 		"- **Length:** a game stops at 1,000 moves (passes included): it goes to scoring, and play cannot resume.\n" +
 		"- **Scoring:** area scoring. Stones on the board plus empty points surrounded by one colour, with komi for White.\n" +
 		"- **Clock:** every move must come within the game's hours per move, measured in block time. After that the opponent may claim the game. Scoring gets one window of the same length from the second pass; marking does not extend it. When it closes, only the dead marks both players accepted count (none: the board as it stands), and either player may finalise.\n" +

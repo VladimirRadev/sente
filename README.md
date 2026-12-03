@@ -51,8 +51,10 @@ gnokey maketx call -pkgpath gno.land/r/g1uz2yjct5mm4p2tjq2pckn48h59lr5m28anmfer/
   position on chain.
 - **Scoring:** area scoring: stones on the board plus empty points surrounded by one colour, with komi for White.
   The SGF records this as `RU[Chinese]`.
-- **End of the game:** two passes start the scoring phase. Any new mark clears both acceptances. The player to move
-  may resume play instead; after a resume, two new passes are needed to stop again.
+- **End of the game:** two passes start the scoring phase. Any new mark clears both acceptances. Either player may
+  resume play instead while the scoring window is open; the resumer's opponent then moves first (a resume on your own
+  turn is recorded as your pass), and two new passes are needed to stop again. So a player can always capture dead
+  stones that the other side refuses to accept.
 - **Clock:** every move must come within the game's hours per move, measured in block time; after that the opponent
   may claim the game. Scoring gets one window of the same length from the second pass, and marking does not extend
   it. When the window closes, only the dead marks both players accepted count (if there are none, the board counts as
