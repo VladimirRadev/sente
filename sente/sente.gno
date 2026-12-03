@@ -56,6 +56,8 @@ var (
 	games   = avl.NewTree() // key(id) -> *game
 	players = avl.NewTree() // address -> *player
 	nextID  = 1
+	notice  string // curator's markdown on top of every page
+	retired bool   // no new games; running games go on
 )
 
 const (
@@ -68,6 +70,7 @@ const (
 // OpenChallenge offers a game; anyone may accept it, including you (a practice
 // game against yourself, unrated). color is "black" or "white" for your side.
 func OpenChallenge(cur realm, size int, komiHalves int, color string, moveHours int) int {
+	mustNotBeRetired()
 	caller := cur.Previous().Address()
 	g, err := goban.NewGame(size, komiHalves)
 	if err != nil {
@@ -96,6 +99,7 @@ func OpenChallenge(cur realm, size int, komiHalves int, color string, moveHours 
 // AcceptChallenge takes the open seat. Accepting your own challenge starts a
 // practice game in which you play both colours.
 func AcceptChallenge(cur realm, id int) {
+	mustNotBeRetired()
 	caller := cur.Previous().Address()
 	gm := mustGame(id)
 	if gm.phase != phaseOpen {
@@ -275,7 +279,48 @@ func ResumePlay(cur realm, id int) {
 	gm.lastAction = now()
 }
 
+// SetNotice puts markdown text on top of every page ("" removes it), for
+// example a link to a later version of the club. Curator only.
+func SetNotice(cur realm, text string) {
+	if cur.Previous().Address() != admin {
+		panic("only the curator can set the notice")
+	}
+	notice = text
+}
+
+// SetRetired(true) stops new games (opening and accepting challenges); games
+// already running go on to the end. Curator only.
+func SetRetired(cur realm, on bool) {
+	if cur.Previous().Address() != admin {
+		panic("only the curator can retire the club")
+	}
+	retired = on
+}
+
+// PlayerCount, PlayerAt and PlayerStats read the ladder, so a later realm can
+// import it. PlayerAt takes an index from 0 to PlayerCount()-1.
+func PlayerCount() int { return players.Size() }
+
+func PlayerAt(i int) address {
+	k, _ := players.GetByIndex(i)
+	return address(k)
+}
+
+func PlayerStats(a address) (rating, wins, losses, draws, solved int, ok bool) {
+	p, ok := players.Get(a.String()).(*player)
+	if !ok {
+		return 0, 0, 0, 0, 0, false
+	}
+	return p.rating, p.wins, p.losses, p.draws, len(p.solved), true
+}
+
 // --- internals ---
+
+func mustNotBeRetired() {
+	if retired {
+		panic("the club is retired: no new games")
+	}
+}
 
 func now() int64 { return time.Now().Unix() }
 

@@ -15,8 +15,19 @@ import (
 
 // Render serves every page of the club. Paths: "" (home), game/<id>,
 // game/<id>/sgf, challenges, ladder, player/<address>, puzzles,
-// puzzle/<id>, puzzle/<id>/<address>, about.
+// puzzle/<id>, puzzle/<id>/<address>, about. The curator's notice tops every page.
 func Render(path string) string {
+	banner := notice
+	if retired {
+		banner = strings.TrimSpace("This club is retired: running games go on, new games are refused. " + notice)
+	}
+	if banner == "" {
+		return page(path)
+	}
+	return "> **Notice:** " + banner + "\n\n" + page(path)
+}
+
+func page(path string) string {
 	parts := strings.Split(strings.Trim(path, "/"), "/")
 	id := 0
 	if len(parts) > 1 {

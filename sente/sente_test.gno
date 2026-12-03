@@ -307,3 +307,46 @@ func TestMoveCap(cur realm, t *testing.T) {
 	AcceptScore(cross(cur), id, gm.rev)
 	uassert.Equal(t, int(phaseOver), int(gm.phase))
 }
+
+// The curator can put a notice on every page and retire the club (no new
+// games); anyone can read the ladder through plain getters.
+func TestCuratorNoticeRetireAndLadderGetters(cur realm, t *testing.T) {
+	id := newGame(cur, 24)
+	testing.SetRealm(testing.NewUserRealm(alice))
+	open := OpenChallenge(cross(cur), 9, 13, "black", 24)
+	uassert.AbortsWithMessage(t, cur, "only the curator can set the notice", func() { SetNotice(cross(cur), "x") })
+	uassert.AbortsWithMessage(t, cur, "only the curator can retire the club", func() { SetRetired(cross(cur), true) })
+
+	testing.SetRealm(testing.NewUserRealm(admin))
+	SetNotice(cross(cur), "Sente moved to [v2](/r/x/sente/v2).")
+	SetRetired(cross(cur), true)
+	for _, p := range []string{"", "about", "ladder", "game/" + itoa(id), "puzzle/1", "nope"} {
+		mustContain(t, Render(p), p, "> **Notice:** This club is retired", "Sente moved to [v2](/r/x/sente/v2).")
+	}
+	testing.SetRealm(testing.NewUserRealm(bob))
+	uassert.AbortsWithMessage(t, cur, "the club is retired: no new games", func() { OpenChallenge(cross(cur), 9, 13, "black", 24) })
+	uassert.AbortsWithMessage(t, cur, "the club is retired: no new games", func() { AcceptChallenge(cross(cur), open) })
+	moves(cur, id, "E5") // running games go on
+	testing.SetRealm(testing.NewUserRealm(admin))
+	SetRetired(cross(cur), false)
+	SetNotice(cross(cur), "")
+	if strings.Contains(Render(""), "**Notice:**") {
+		t.Fatal("the notice must go away")
+	}
+
+	found := false
+	for i := 0; i < PlayerCount(); i++ {
+		found = found || PlayerAt(i) == alice
+	}
+	uassert.True(t, found)
+	p := getPlayer(alice)
+	r, w, l, d, s, ok := PlayerStats(alice)
+	uassert.True(t, ok)
+	uassert.Equal(t, p.rating, r)
+	uassert.Equal(t, p.wins, w)
+	uassert.Equal(t, p.losses, l)
+	uassert.Equal(t, p.draws, d)
+	uassert.Equal(t, len(p.solved), s)
+	_, _, _, _, _, ok = PlayerStats(testutils.TestAddress("nobody"))
+	uassert.False(t, ok)
+}

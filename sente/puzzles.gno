@@ -9,7 +9,7 @@ import (
 	goban "gno.land/p/g1uz2yjct5mm4p2tjq2pckn48h59lr5m28anmfer/goban/v0"
 )
 
-// The deployer (namespace owner) curates puzzles.
+// The deployer (namespace owner) curates puzzles and the club notice.
 const admin = address("g1uz2yjct5mm4p2tjq2pckn48h59lr5m28anmfer")
 
 // A puzzle is a 9x9 capture problem, Black to play. Lines alternate Black,
