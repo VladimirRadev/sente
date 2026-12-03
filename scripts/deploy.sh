@@ -2,7 +2,7 @@
 # Deploy the two packages and the realm, in dependency order.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
-PKGS=("goban gno.land/p/$NS/goban/v0 40000000" "gobansvg gno.land/p/$NS/gobansvg/v0 40000000" "sente $REALM 150000000")
+PKGS=("goban gno.land/p/$NS/goban/v0 40000000" "gobansvg gno.land/p/$NS/gobansvg/v0 40000000" "sente $REALM 200000000")
 # Deployed code is immutable: stop before the first transaction if any path is taken.
 for p in "${PKGS[@]}"; do
   set -- $p
