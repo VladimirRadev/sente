@@ -191,6 +191,10 @@ func (g *Game) Pass() error {
 	return nil
 }
 
+// ResetPasses sets the pass count back to zero, for a game that resumes after
+// the players stopped to score: two new passes are needed to stop again.
+func (g *Game) ResetPasses() { g.passes = 0 }
+
 // Group returns the points of the connected group at (x, y); nil if empty.
 func (g *Game) Group(x, y int) [][2]int {
 	if g.At(x, y) == Empty {

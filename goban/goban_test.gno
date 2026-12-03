@@ -376,3 +376,13 @@ func TestSGF(t *testing.T) {
 		t.Fatalf("sgf\n got %s\nwant %s", got, want)
 	}
 }
+
+func TestResetPasses(t *testing.T) {
+	g, _ := NewGame(9, 0)
+	g.Pass()
+	g.Pass()
+	g.ResetPasses()
+	if g.ConsecutivePasses() != 0 || g.ToMove() != Black || len(g.Moves()) != 2 {
+		t.Fatalf("passes=%d toMove=%v moves=%d", g.ConsecutivePasses(), g.ToMove(), len(g.Moves()))
+	}
+}

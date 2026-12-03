@@ -263,6 +263,7 @@ func ResumePlay(cur realm, id int) {
 		panic("only the player to move may resume play")
 	}
 	gm.phase = phasePlay
+	gm.g.ResetPasses()
 	gm.dead = map[int]bool{}
 	gm.accepted = [3]bool{}
 	gm.lastAction = now()

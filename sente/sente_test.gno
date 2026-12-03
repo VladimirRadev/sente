@@ -267,3 +267,19 @@ func TestAcceptScoreNeedsTheMarksSeen(cur realm, t *testing.T) {
 	AcceptScore(cross(cur), id, 3)
 	uassert.True(t, gm.accepted[goban.White])
 }
+
+// After ResumePlay the game needs two new passes to stop again.
+func TestOnePassAfterResumeDoesNotEndPlay(cur realm, t *testing.T) {
+	id := newGame(cur, 24)
+	moves(cur, id, "E5", "pass", "pass") // white to move
+	gm := mustGame(id)
+	rev := gm.rev
+	testing.SetRealm(testing.NewUserRealm(bob))
+	ResumePlay(cross(cur), id)
+	moves(cur, id, "pass") // one pass by white
+	uassert.Equal(t, int(phasePlay), int(gm.phase))
+	uassert.Equal(t, 1, gm.g.ConsecutivePasses())
+	moves(cur, id, "pass")
+	uassert.Equal(t, int(phaseScoring), int(gm.phase))
+	uassert.True(t, gm.rev > rev) // an acceptance signed in the earlier phase cannot carry over
+}
