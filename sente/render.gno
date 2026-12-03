@@ -152,7 +152,7 @@ func renderGame(id int) string {
 				label = "Score with the marks both players accepted"
 			}
 			s.WriteString("**" + label + ":** Black " + halves(sc.Black) + ", White " + halves(sc.White) +
-				" (komi included), " + sc.Result() + ". Accepted by: " + acceptedBy(gm) + "\n\n")
+				" (komi included), " + sc.Result() + ", marks revision " + strconv.Itoa(gm.rev) + ". Accepted by: " + acceptedBy(gm) + "\n\n")
 		}
 	}
 	s.WriteString(img(view{g}, opts) + "\n\n")
@@ -178,7 +178,7 @@ func renderGame(id int) string {
 		}
 		s.WriteString("## Scoring\n\nBoth players passed. Mark dead groups (one stone marks its whole group, again unmarks), then both accept. Any new mark clears the acceptances. The scoring window does not move: when it closes, only the marks both players accepted count.\n\n")
 		s.WriteString("<gno-form exec=\"ToggleDead\">\n<gno-input name=\"id\" type=\"number\" value=\"" + ids + "\" description=\"Game id\" />\n<gno-input name=\"vertex\" placeholder=\"a stone of the dead group, e.g. C3\" description=\"Dead group\" />\n</gno-form>\n\n")
-		s.WriteString("[Accept the score](" + txlink.Call("AcceptScore", "id", ids) + ") · [Resume play](" + txlink.Call("ResumePlay", "id", ids) + ") · [Resign](" + txlink.Call("Resign", "id", ids) + ")\n\n")
+		s.WriteString("[Accept the score](" + txlink.Call("AcceptScore", "id", ids, "rev", strconv.Itoa(gm.rev)) + ") · [Resume play](" + txlink.Call("ResumePlay", "id", ids) + ") · [Resign](" + txlink.Call("Resign", "id", ids) + ")\n\n")
 	case phaseOver:
 		s.WriteString("## Result: " + resultText(gm) + "\n\n")
 	}

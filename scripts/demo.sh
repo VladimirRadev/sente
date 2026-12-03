@@ -17,8 +17,9 @@ for m in "${moves[@]}"; do
   i=$((i + 1))
 done
 call tavern ToggleDead "$G" B3
-call tavern AcceptScore "$G"
-call tavern-b AcceptScore "$G"
+# Marks revision: 1 on entering scoring, 2 after the one ToggleDead.
+call tavern AcceptScore "$G" 2
+call tavern-b AcceptScore "$G" 2
 
 # A second game, left in progress for the live-games list.
 call tavern-b OpenChallenge 9 13 white 72

@@ -114,7 +114,7 @@ func TestPassPassScoringAndDeadStoneAgreement(cur realm, t *testing.T) {
 
 	ToggleDead(cross(cur), id, "B5")
 	testing.SetRealm(testing.NewUserRealm(bob))
-	AcceptScore(cross(cur), id)
+	AcceptScore(cross(cur), id, gm.rev)
 	uassert.True(t, gm.accepted[goban.White])
 	testing.SetRealm(testing.NewUserRealm(alice))
 	ToggleDead(cross(cur), id, "B5") // unmark: clears bob's acceptance
@@ -122,10 +122,10 @@ func TestPassPassScoringAndDeadStoneAgreement(cur realm, t *testing.T) {
 	uassert.Equal(t, 0, len(gm.deadList()))
 	ToggleDead(cross(cur), id, "b5")
 	uassert.AbortsWithMessage(t, cur, "there is no stone at A1", func() { ToggleDead(cross(cur), id, "A1") })
-	AcceptScore(cross(cur), id)
+	AcceptScore(cross(cur), id, gm.rev)
 	uassert.Equal(t, int(phaseScoring), int(gm.phase)) // one acceptance is not enough
 	testing.SetRealm(testing.NewUserRealm(bob))
-	AcceptScore(cross(cur), id)
+	AcceptScore(cross(cur), id, gm.rev)
 
 	uassert.Equal(t, int(phaseOver), int(gm.phase))
 	uassert.Equal(t, "W+15.5", gm.result)
@@ -183,7 +183,7 @@ func TestPracticeGame(cur realm, t *testing.T) {
 	uassert.AbortsWithMessage(t, cur, "practice games have no clock", func() { ClaimTimeout(cross(cur), id) })
 	Play(cross(cur), id, "pass")
 	Play(cross(cur), id, "pass")
-	AcceptScore(cross(cur), id) // one acceptance counts for both sides
+	AcceptScore(cross(cur), id, mustGame(id).rev) // one acceptance counts for both sides
 	gm := mustGame(id)
 	uassert.Equal(t, int(phaseOver), int(gm.phase))
 	uassert.Equal(t, r, getPlayer(carol).rating)
@@ -220,7 +220,7 @@ func TestScoringWindowIsFixed(cur realm, t *testing.T) {
 	uassert.AbortsWithMessage(t, cur, closed, func() { ToggleDead(cross(cur), id, "C3") })
 	testing.SetRealm(testing.NewUserRealm(alice))
 	uassert.AbortsWithMessage(t, cur, closed, func() { ResumePlay(cross(cur), id) })
-	uassert.AbortsWithMessage(t, cur, closed, func() { AcceptScore(cross(cur), id) })
+	uassert.AbortsWithMessage(t, cur, closed, func() { AcceptScore(cross(cur), id, gm.rev) })
 	mustContain(t, Render("game/"+itoa(id)), "closed", "## Scoring window closed", "$help&func=ClaimTimeout&id="+itoa(id))
 	ClaimTimeout(cross(cur), id) // the side that would lose may finalise too
 	uassert.Equal(t, int(phaseOver), int(gm.phase))
@@ -232,10 +232,10 @@ func TestScoringExpiryCountsOnlyMarksBothAccepted(cur realm, t *testing.T) {
 	gm := mustGame(id)
 	testing.SetRealm(testing.NewUserRealm(alice))
 	ToggleDead(cross(cur), id, "B5") // the dead white stone
-	AcceptScore(cross(cur), id)
+	AcceptScore(cross(cur), id, gm.rev)
 	testing.SetRealm(testing.NewUserRealm(bob))
 	ToggleDead(cross(cur), id, "D5") // the whole black wall, which is alive
-	AcceptScore(cross(cur), id)
+	AcceptScore(cross(cur), id, gm.rev)
 	testing.SkipHeights(24*720 + 1)
 	ClaimTimeout(cross(cur), id)
 	uassert.Equal(t, "W+15.5", gm.result) // only B5 counts as dead
@@ -249,4 +249,21 @@ func TestScoringExpiryCountsOnlyMarksBothAccepted(cur realm, t *testing.T) {
 	ClaimTimeout(cross(cur), id2)
 	uassert.Equal(t, "W+43.5", mustGame(id2).result)
 	uassert.Equal(t, 0, len(mustGame(id2).deadList()))
+}
+
+// An acceptance names the marks revision the player looked at; a mark placed
+// in between makes it fail instead of accepting marks nobody saw.
+func TestAcceptScoreNeedsTheMarksSeen(cur realm, t *testing.T) {
+	id := wallGame(cur)
+	gm := mustGame(id)
+	uassert.Equal(t, 1, gm.rev) // entering scoring starts a revision
+	testing.SetRealm(testing.NewUserRealm(alice))
+	ToggleDead(cross(cur), id, "B5") // revision 2: bob reads this board
+	ToggleDead(cross(cur), id, "B5") // revision 3: alice unmarks it again
+	testing.SetRealm(testing.NewUserRealm(bob))
+	uassert.AbortsWithMessage(t, cur, "the marks changed since revision 2 (now 3); check the board again", func() { AcceptScore(cross(cur), id, 2) })
+	uassert.False(t, gm.accepted[goban.White])
+	mustContain(t, Render("game/"+itoa(id)), "rev", "marks revision 3", "$help&func=AcceptScore&id="+itoa(id)+"&rev=3")
+	AcceptScore(cross(cur), id, 3)
+	uassert.True(t, gm.accepted[goban.White])
 }

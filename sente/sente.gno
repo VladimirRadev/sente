@@ -37,6 +37,7 @@ type game struct {
 	phase        phase
 	lastAction   int64 // unix seconds of the last move; in scoring, of the second pass
 	dead         map[int]bool
+	rev          int             // marks revision: raised on entering scoring and by every ToggleDead
 	accepted     [3]bool         // per colour: accepted the current marks
 	agreed       [3]map[int]bool // per colour: the marks that player last accepted
 	result       string  // SGF style: "B+3.5", "W+R", "B+T", "0", "Cancelled"
@@ -138,6 +139,7 @@ func Play(cur realm, id int, vertex string) {
 		gm.g.Pass()
 		if gm.g.ConsecutivePasses() >= 2 {
 			gm.phase = phaseScoring
+			gm.rev++
 			gm.dead = map[int]bool{}
 			gm.accepted = [3]bool{}
 			gm.agreed = [3]map[int]bool{}
@@ -216,18 +218,23 @@ func ToggleDead(cur realm, id int, vertex string) {
 			delete(gm.dead, s[1]*n+s[0])
 		}
 	}
+	gm.rev++
 	gm.accepted = [3]bool{}
 }
 
-// AcceptScore agrees to the current dead-stone marks. When both players have
+// AcceptScore agrees to the dead-stone marks of revision rev, the one shown on
+// the game page; it fails if the marks changed since. When both players have
 // agreed, the game ends with the area score.
-func AcceptScore(cur realm, id int) {
+func AcceptScore(cur realm, id int, rev int) {
 	gm := mustGame(id)
 	if gm.phase != phaseScoring {
 		panic("there is nothing to accept: the game is not in scoring")
 	}
 	c := gm.colorOf(cur.Previous().Address())
 	gm.mustScoreInTime()
+	if rev != gm.rev {
+		panic("the marks changed since revision " + strconv.Itoa(rev) + " (now " + strconv.Itoa(gm.rev) + "); check the board again")
+	}
 	if gm.practice() {
 		gm.accepted[goban.Black], gm.accepted[goban.White] = true, true
 	} else {
