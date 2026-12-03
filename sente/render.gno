@@ -415,7 +415,9 @@ func renderPuzzle(id int, who string) string {
 	}
 	ids := strconv.Itoa(id)
 	g, note := pz.start(), "Starting position. Black to play."
-	if who != "" {
+	if who != "" && !address(who).IsValid() {
+		note = "That is not an address. Starting position. Black to play." // never echo the path text
+	} else if who != "" {
 		if a, ok := attempts.Get(key(id) + "/" + who).(*attempt); ok {
 			g = a.g
 			note = "Board of " + short(address(who)) + ": " + []string{"in progress, your move.", "**solved!**", "not solved: White escaped. Your next move starts a fresh attempt."}[a.state] +

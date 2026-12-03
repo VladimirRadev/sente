@@ -42,3 +42,15 @@ func TestRenderPages(cur realm, t *testing.T) {
 	mustContain(t, Render("nope"), "nope", "# Not found")
 	mustContain(t, Render("game/999"), "missing", "# No game 999")
 }
+
+// The address part of a puzzle page path is shown only after it parses as an
+// address, so a crafted link cannot put its own markdown or HTML on the page.
+func TestPuzzlePageDoesNotEchoThePath(t *testing.T) {
+	for _, who := range []string{"[x](:about)", "<b>hi<b>", "g1[click](https://example.com)aaaaaaaaaaaaaaaaaaaaaa"} {
+		p := Render("puzzle/1/" + who)
+		if strings.Contains(p, who) || strings.Contains(p, "[click]") || strings.Contains(p, "[x]") || strings.Contains(p, "<b>") {
+			t.Fatalf("puzzle page echoes %q", who)
+		}
+		mustContain(t, p, who, "That is not an address.")
+	}
+}
