@@ -36,10 +36,17 @@ func Vertex(x, y, size int) string {
 }
 
 // SGF returns the game record in SGF (FF[4]), loadable by any Go program.
+// RU[Chinese] names the rules this package plays: area scoring, simple ko.
+// Empty player names and result are left out.
 func (g *Game) SGF(blackName, whiteName, result string) string {
 	var b strings.Builder
-	b.WriteString("(;GM[1]FF[4]CA[UTF-8]AP[Sente]SZ[" + strconv.Itoa(g.size) + "]")
-	b.WriteString("KM[" + halves(g.komi) + "]PB[" + sgfEscape(blackName) + "]PW[" + sgfEscape(whiteName) + "]")
+	b.WriteString("(;GM[1]FF[4]CA[UTF-8]AP[Sente]SZ[" + strconv.Itoa(g.size) + "]RU[Chinese]KM[" + halves(g.komi) + "]")
+	if blackName != "" {
+		b.WriteString("PB[" + sgfEscape(blackName) + "]")
+	}
+	if whiteName != "" {
+		b.WriteString("PW[" + sgfEscape(whiteName) + "]")
+	}
 	if result != "" {
 		b.WriteString("RE[" + sgfEscape(result) + "]")
 	}

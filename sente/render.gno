@@ -140,7 +140,10 @@ func renderGame(id int) string {
 	var s strings.Builder
 	s.WriteString("# Game " + ids + "\n\n" + nav())
 	black, white := "(open seat)", "(open seat)"
-	if gm.phase == phaseOpen {
+	if gm.phase == phaseOver {
+		black, white = "(nobody)", "(nobody)" // a cancelled challenge
+	}
+	if gm.black == "" { // seats not taken: open or cancelled challenge
 		if gm.creatorColor == goban.Black {
 			black = playerLink(gm.creator)
 		} else {

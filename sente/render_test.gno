@@ -54,3 +54,21 @@ func TestPuzzlePageDoesNotEchoThePath(t *testing.T) {
 		mustContain(t, p, who, "That is not an address.")
 	}
 }
+
+// A cancelled challenge never had a second player: no empty player links and
+// no empty PB[]/PW[] in its record.
+func TestCancelledChallengePage(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(alice))
+	id := OpenChallenge(cross(cur), 9, 13, "black", 24)
+	CancelChallenge(cross(cur), id)
+	p := Render("game/" + itoa(id))
+	if strings.Contains(p, "[](") {
+		t.Fatal("empty player link on a cancelled challenge")
+	}
+	mustContain(t, p, "cancelled", "**Black** "+playerLink(alice), "**White** (nobody)")
+	sgf := Render("game/" + itoa(id) + "/sgf")
+	if strings.Contains(sgf, "PB[") || strings.Contains(sgf, "PW[") {
+		t.Fatal("empty player names in the SGF")
+	}
+	mustContain(t, sgf, "sgf", "RU[Chinese]")
+}

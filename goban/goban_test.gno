@@ -371,9 +371,13 @@ func TestSGF(t *testing.T) {
 	play(t, g, "E5")
 	play(t, g, "pass")
 	got := g.SGF("g1black", "Wh]ite", "B+R")
-	want := "(;GM[1]FF[4]CA[UTF-8]AP[Sente]SZ[9]KM[6.5]PB[g1black]PW[Wh\\]ite]RE[B+R]AB[cc];B[ee];W[])"
+	want := "(;GM[1]FF[4]CA[UTF-8]AP[Sente]SZ[9]RU[Chinese]KM[6.5]PB[g1black]PW[Wh\\]ite]RE[B+R]AB[cc];B[ee];W[])"
 	if got != want {
 		t.Fatalf("sgf\n got %s\nwant %s", got, want)
+	}
+	empty, _ := NewGame(9, 13)
+	if got := empty.SGF("", "", ""); got != "(;GM[1]FF[4]CA[UTF-8]AP[Sente]SZ[9]RU[Chinese]KM[6.5])" {
+		t.Fatalf("unknown players must leave out PB and PW: %s", got)
 	}
 }
 
