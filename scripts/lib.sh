@@ -20,10 +20,11 @@ tx() {
     [ "$try" = 5 ] && { echo "FAILED $label after retries: $out" >&2; return 1; }
     sleep 3
   done
-  local gas delta ret hash
-  gas=$(grep -o 'GAS USED: *[0-9]*' <<<"$out" | grep -o '[0-9]*$')
-  delta=$(grep -o 'STORAGE DELTA: *-\?[0-9]*' <<<"$out" | grep -o '\-\?[0-9]*$')
-  hash=$(grep -o 'TX HASH: *[^ ]*' <<<"$out" | awk '{print $3}')
+  local gas delta ret hash # a field missing from the output must not end the run (set -e)
+  printf '%s\n' "$out" >> "${RAWLOG:-/dev/null}"
+  gas=$(grep -o 'GAS USED: *[0-9]*' <<<"$out" | grep -o '[0-9]*$' || true)
+  delta=$(grep -o 'STORAGE DELTA: *-\?[0-9]*' <<<"$out" | grep -o '\-\?[0-9]*$' || true)
+  hash=$(grep -o 'TX HASH: *[^ ]*' <<<"$out" | awk '{print $3}' || true)
   ret=$(grep -m1 '^(' <<<"$out" || true)
   printf '%s\t%s\t%s\t%s\t%s\n' "$label" "$key" "$gas" "$delta" "$hash" >> "$LOG"
   printf '%-34s gas %10s  storage %6s B  %s\n' "$label" "$gas" "$delta" "$ret"
