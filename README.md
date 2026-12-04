@@ -5,6 +5,8 @@ open challenges, play correspondence games in which the realm enforces every rul
 Elo ladder. Capture puzzles let one person play alone: the realm answers each move in the same transaction. There is
 no separate web app. Every page, including the SVG board, is drawn by the realm and shown by gnoweb.
 
+Demo video (2:27): <https://youtu.be/dDqjWF_n8Wc>
+
 **Live on the gno.land Onyx testnet** (chain id `onyx-1`):
 
 - Club home: <https://onyx.testnets.gno.land/r/g1uz2yjct5mm4p2tjq2pckn48h59lr5m28anmfer/sente/v1>
